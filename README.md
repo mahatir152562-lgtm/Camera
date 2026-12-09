@@ -1,2 +1,0 @@
-# Camera
-Enjoy This App

@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="claude:search" content="A mobile camera app with a 1000x zoom slider, cinematic color filters (natural, teal & orange, dark moody, noir black and white), a 21:9 cinematic letterbox toggle, and photo/video capture buttons. Resembles a pro camera or filmmaking app UI, works with the device's front or back camera.">
+    <title>8K 1000x Zoom Pro Cinematic Camera</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        :root {
+            --bg: #08080a;
+            --fg: #fff;
+            padding-top: env(safe-area-inset-top, 0px);
+            padding-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        html { height: 100%; scroll-padding-top: env(safe-area-inset-top, 0px); }
+        body { background: var(--bg); color: var(--fg); display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; overflow: hidden; }
+
+        .camera-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            height: 92vh;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.9);
+            border: 1px solid #222;
+        }
+
+        .video-wrapper {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            transform-origin: center center;
+            transition: filter 0.3s ease, transform 0.1s ease-out;
+        }
+
+        /* Cinematic Letterbox Bars */
+        .cinematic-bars::before, .cinematic-bars::after {
+            content: '';
+            position: absolute;
+            left: 0;
+            width: 100%;
+            height: 10%;
+            background: #000;
+            z-index: 3;
+            pointer-events: none;
+        }
+        .cinematic-bars::before { top: 0; }
+        .cinematic-bars::after { bottom: 0; }
+
+        /* Grid Lines */
+        .grid-overlay {
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(to right, rgba(255,255,255,0.12) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255,255,255,0.12) 1px, transparent 1px);
+            background-size: 33.33% 33.33%;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        /* Top HUD */
+        .top-bar {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 5;
+            background: rgba(0,0,0,0.65);
+            padding: 8px 14px;
+            border-radius: 30px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .badge { background: #e50914; padding: 3px 9px; border-radius: 12px; font-size: 11px; font-weight: bold; letter-spacing: 0.8px; }
+        #res-info { font-size: 12px; color: #00ffcc; font-weight: 600; }
+
+        /* Zoom HUD & Controls */
+        .zoom-panel {
+            position: absolute;
+            bottom: 135px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 88%;
+            max-width: 450px;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 15px;
+            border-radius: 20px;
+            backdrop-filter: blur(8px);
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .zoom-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+        }
+
+        #zoom-display {
+            color: #ffd700;
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .zoom-presets {
+            display: flex;
+            gap: 6px;
+        }
+
+        .z-preset {
+            background: rgba(255,255,255,0.15);
+            border: none;
+            color: #fff;
+            padding: 3px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            cursor: pointer;
+        }
+        .z-preset:hover { background: #ffd700; color: #000; font-weight: bold; }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: #ffd700;
+            cursor: pointer;
+        }
+
+        /* Bottom Controls */
+        .controls {
+            position: absolute;
+            bottom: 15px;
+            left: 0;
+            right: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            z-index: 5;
+        }
+
+        .filters {
+            display: flex;
+            gap: 8px;
+            background: rgba(0,0,0,0.65);
+            padding: 6px 12px;
+            border-radius: 25px;
+            backdrop-filter: blur(8px);
+            overflow-x: auto;
+            max-width: 95%;
+        }
+
+        .filter-btn {
+            background: transparent;
+            border: 1px solid #444;
+            color: #ddd;
+            padding: 4px 10px;
+            border-radius: 15px;
+            cursor: pointer;
+            font-size: 11px;
+            white-space: nowrap;
+        }
+
+        .filter-btn.active, .filter-btn:hover {
+            background: #fff;
+            color: #000;
+            border-color: #fff;
+            font-weight: bold;
+        }
+
+        .shutter-row {
+            display: flex;
+            align-items: center;
+            gap: 25px;
+        }
+
+        .btn-action {
+            width: 62px;
+            height: 62px;
+            border-radius: 50%;
+            border: 4px solid #fff;
+            background: rgba(255,255,255,0.25);
+            cursor: pointer;
+        }
+        .btn-action:active { transform: scale(0.9); }
+
+        .btn-rec {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            border: 3px solid #fff;
+            background: #e50914;
+            cursor: pointer;
+        }
+        .btn-rec.recording {
+            border-radius: 12px;
+            animation: pulse 1s infinite;
+        }
+
+        .btn-small {
+            background: rgba(255,255,255,0.15);
+            border: none;
+            color: #fff;
+            padding: 8px 14px;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 12px;
+            backdrop-filter: blur(5px);
+        }
+
+        @keyframes pulse { 0% { opacity: 1; } 50% { opacity: 0.4; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div class="camera-container" id="cam-box">
+    <div class="top-bar">
+        <span class="badge">8K • 1000X</span>
+        <span id="res-info">Detecting Sensor...</span>
+        <button class="btn-small" onclick="toggleCinemaBars()">21:9</button>
+    </div>
+
+    <div class="grid-overlay"></div>
+
+    <div class="video-wrapper">
+        <video id="video" autoplay playsinline muted></video>
+    </div>
+    <canvas id="canvas" style="display:none;"></canvas>
+
+    <!-- 1000x Zoom Controller -->
+    <div class="zoom-panel">
+        <div class="zoom-header">
+            <span>ZOOM: <span id="zoom-display">1.0x</span></span>
+            <div class="zoom-presets">
+                <button class="z-preset" onclick="setZoom(1)">1x</button>
+                <button class="z-preset" onclick="setZoom(10)">10x</button>
+                <button class="z-preset" onclick="setZoom(100)">100x</button>
+                <button class="z-preset" onclick="setZoom(500)">500x</button>
+                <button class="z-preset" onclick="setZoom(1000)">1000x</button>
+            </div>
+        </div>
+        <input type="range" id="zoom-slider" min="1" max="1000" step="0.5" value="1" oninput="handleZoomInput(this.value)">
+    </div>
+
+    <div class="controls">
+        <div class="filters">
+            <button class="filter-btn active" onclick="setFilter('none', this)">Natural</button>
+            <button class="filter-btn" onclick="setFilter('contrast(1.25) saturate(1.25) brightness(0.95)', this)">Teal & Orange</button>
+            <button class="filter-btn" onclick="setFilter('contrast(1.35) brightness(0.85) saturate(0.8)', this)">Dark Moody</button>
+            <button class="filter-btn" onclick="setFilter('grayscale(1) contrast(1.4)', this)">Noir B&W</button>
+        </div>
+
+        <div class="shutter-row">
+            <button class="btn-small" onclick="switchCamera()">🔄 Flip</button>
+            <button class="btn-action" title="Take Photo" onclick="takePhoto()"></button>
+            <button class="btn-rec" id="rec-btn" title="Record Video" onclick="toggleRecord()"></button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const resInfo = document.getElementById('res-info');
+    const recBtn = document.getElementById('rec-btn');
+    const camBox = document.getElementById('cam-box');
+    const zoomSlider = document.getElementById('zoom-slider');
+    const zoomDisplay = document.getElementById('zoom-display');
+
+    let currentStream;
+    let videoTrack;
+    let useFrontCamera = false;
+    let mediaRecorder;
+    let recordedChunks = [];
+    let isRecording = false;
+    let currentFilter = 'none';
+
+    let currentTotalZoom = 1;
+    let digitalScale = 1;
+    let hwZoomMax = 1;
+    let hwZoomMin = 1;
+    let supportsHwZoom = false;
+
+    async function startCamera() {
+        if (currentStream) {
+            currentStream.getTracks().forEach(track => track.stop());
+        }
+
+        const constraints = {
+            video: {
+                facingMode: useFrontCamera ? "user" : "environment",
+                width: { ideal: 7680 },
+                height: { ideal: 4320 },
+                frameRate: { ideal: 120, min: 24 }
+            },
+            audio: true
+        };
+
+        try {
+            currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+            video.srcObject = currentStream;
+            videoTrack = currentStream.getVideoTracks()[0];
+
+            const capabilities = videoTrack.getCapabilities ? videoTrack.getCapabilities() : {};
+            const settings = videoTrack.getSettings ? videoTrack.getSettings() : {};
+
+            if (capabilities.frameRate && capabilities.frameRate.max) {
+                await videoTrack.applyConstraints({
+                    advanced: [{ frameRate: capabilities.frameRate.max }]
+                }).catch(() => {});
+            }
+
+            if (capabilities.zoom) {
+                supportsHwZoom = true;
+                hwZoomMin = capabilities.zoom.min || 1;
+                hwZoomMax = capabilities.zoom.max || 1;
+            } else {
+                supportsHwZoom = false;
+                hwZoomMax = 1;
+            }
+
+            setZoom(1);
+
+            video.onloadedmetadata = () => {
+                const activeSettings = videoTrack.getSettings();
+                const fps = Math.round(activeSettings.frameRate || 30);
+                resInfo.innerText = `${video.videoWidth}x${video.videoHeight} | ${fps} FPS`;
+            };
+        } catch (err) {
+            alert("Camera could not start. Please use an HTTPS link and grant camera permission.");
+            console.error(err);
+        }
+    }
+
+    async function handleZoomInput(val) {
+        currentTotalZoom = parseFloat(val);
+        zoomDisplay.innerText = currentTotalZoom >= 10 ? `${Math.round(currentTotalZoom)}x` : `${currentTotalZoom.toFixed(1)}x`;
+
+        if (supportsHwZoom && hwZoomMax > 1) {
+            const targetHwZoom = Math.min(currentTotalZoom, hwZoomMax);
+            try {
+                await videoTrack.applyConstraints({
+                    advanced: [{ zoom: targetHwZoom }]
+                });
+            } catch (e) {}
+
+            digitalScale = currentTotalZoom > hwZoomMax ? (currentTotalZoom / hwZoomMax) : 1;
+        } else {
+            digitalScale = currentTotalZoom;
+        }
+
+        video.style.transform = `scale(${digitalScale})`;
+    }
+
+    function setZoom(val) {
+        zoomSlider.value = val;
+        handleZoomInput(val);
+    }
+
+    function setFilter(filterValue, btn) {
+        currentFilter = filterValue;
+        video.style.filter = filterValue;
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    }
+
+    function toggleCinemaBars() {
+        camBox.classList.toggle('cinematic-bars');
+    }
+
+    function switchCamera() {
+        useFrontCamera = !useFrontCamera;
+        startCamera();
+    }
+
+    function takePhoto() {
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        canvas.width = vw;
+        canvas.height = vh;
+        const ctx = canvas.getContext('2d');
+
+        ctx.filter = currentFilter;
+
+        const cropW = vw / digitalScale;
+        const cropH = vh / digitalScale;
+        const cropX = (vw - cropW) / 2;
+        const cropY = (vh - cropH) / 2;
+
+        ctx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, vw, vh);
+
+        const link = document.createElement('a');
+        link.download = `8K_${Math.round(currentTotalZoom)}x_Cinematic_${Date.now()}.png`;
+        link.href = canvas.toDataURL('image/png', 1.0);
+        link.click();
+    }
+
+    function toggleRecord() {
+        if (!isRecording) {
+            recordedChunks = [];
+
+            const recCanvas = document.createElement('canvas');
+            recCanvas.width = video.videoWidth;
+            recCanvas.height = video.videoHeight;
+            const recCtx = recCanvas.getContext('2d');
+
+            let drawActive = true;
+            function renderFrame() {
+                if (!drawActive) return;
+                recCtx.filter = currentFilter;
+                const vw = recCanvas.width;
+                const vh = recCanvas.height;
+                const cropW = vw / digitalScale;
+                const cropH = vh / digitalScale;
+                const cropX = (vw - cropW) / 2;
+                const cropY = (vh - cropH) / 2;
+                recCtx.drawImage(video, cropX, cropY, cropW, cropH, 0, 0, vw, vh);
+                requestAnimationFrame(renderFrame);
+            }
+            renderFrame();
+
+            const activeFps = Math.round(videoTrack.getSettings().frameRate || 30);
+            const canvasStream = recCanvas.captureStream(activeFps);
+
+            const audioTracks = currentStream.getAudioTracks();
+            if (audioTracks.length > 0) {
+                canvasStream.addTrack(audioTracks[0]);
+            }
+
+            const options = { mimeType: 'video/webm;codecs=vp9', videoBitsPerSecond: 30000000 };
+            try {
+                mediaRecorder = new MediaRecorder(canvasStream, options);
+            } catch (e) {
+                mediaRecorder = new MediaRecorder(canvasStream);
+            }
+
+            mediaRecorder.ondataavailable = e => {
+                if (e.data.size > 0) recordedChunks.push(e.data);
+            };
+
+            mediaRecorder.onstop = () => {
+                drawActive = false;
+                const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `Cinematic_${activeFps}FPS_${Date.now()}.webm`;
+                a.click();
+            };
+
+            mediaRecorder.start();
+            isRecording = true;
+            recBtn.classList.add('recording');
+        } else {
+            mediaRecorder.stop();
+            isRecording = false;
+            recBtn.classList.remove('recording');
+        }
+    }
+
+    startCamera();
+</script>
+
+</body>
+</html>
